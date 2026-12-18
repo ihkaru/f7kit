@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "f7kit-project-config",
+  "type": "object",
+  "required": ["fw", "style", "paths"],
+  "properties": {
+    "fw": { "type": "string", "enum": ["core", "svelte", "vue", "react"] },
+    "f7_version": { "type": ["string", "null"] },
+    "bundle_mode": { "type": "string", "enum": ["bundle", "lite", "unknown"] },
+    "bundler": { "type": "string", "enum": ["vite", "webpack", "none", "unknown"] },
+    "style": { "type": "string", "enum": ["f7", "f7.html", "plain"] },
+    "paths": {
+      "type": "object",
+      "properties": {
+        "srcDir": { "type": "string" },
+        "pagesDir": { "type": "string" },
+        "componentsDir": { "type": "string" },
+        "routesFile": { "type": ["string", "null"] },
+        "storeFile": { "type": ["string", "null"] },
+        "appFile": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

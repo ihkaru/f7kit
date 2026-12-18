@@ -1,0 +1,51 @@
+name: Sync Framework7 Registry
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Optional Framework7 git tag/branch/SHA (default: HEAD)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Sync upstream and run Quality Gate
+        run: |
+          REF_ARG=""
+          if [ -n "${{ github.event.inputs.ref }}" ]; then
+            REF_ARG="--ref ${{ github.event.inputs.ref }}"
+          fi
+          bun dist/f7kit.js sync --from-source --fw core ${REF_ARG} --json > sync-result.json
+          cat sync-result.json
+          F7_VER=$(jq -r '.f7_version' sync-result.json)
+          echo "F7_VER=${F7_VER}" >> "$GITHUB_ENV"
+          REG_DIR=$(jq -r '.data.registry_dir' sync-result.json)
+          mkdir -p artifacts
+          tar -czf "artifacts/registry-v${F7_VER}.tar.gz" -C "$(dirname "$REG_DIR")" "$(basename "$REG_DIR")"
+          cp "${REG_DIR}/manifest.json" "artifacts/manifest-v${F7_VER}.json"
+      - name: Publish Registry Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="registry-v${F7_VER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "artifacts/registry-v${F7_VER}.tar.gz" "artifacts/manifest-v${F7_VER}.json" --clobber
+          else
+            gh release create "$TAG" "artifacts/registry-v${F7_VER}.tar.gz" "artifacts/manifest-v${F7_VER}.json" \
+              --title "Framework7 Registry v${F7_VER}" \
+              --notes "Automated pre-built SQLite FTS5 + JSON registry for Framework7 v${F7_VER}."
+          fi

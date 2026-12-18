@@ -1,0 +1,29 @@
+{
+  "name": "f7kit",
+  "version": "0.1.0",
+  "description": "CLI-only, lightweight, agent-ready Framework7 docs compiler, Artisan-style generator, and multi-framework Agent Skill",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "f7kit": "./dist/f7kit.js",
+    "f7": "./dist/f7kit.js"
+  },
+  "scripts": {
+    "dev": "bun run bin/f7kit.ts",
+    "build": "bun build bin/f7kit.ts --outfile dist/f7kit.js --target bun --external pug --external less --external typescript --external node-html-parser",
+    "build:compile": "bun build bin/f7kit.ts --compile --outfile dist/f7kit --external pug --external less --external typescript --external node-html-parser",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "less": "^4.4.2",
+    "node-html-parser": "^7.0.1",
+    "pug": "^3.0.3",
+    "typescript": "^5.8.3"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.5",
+    "@types/less": "^3.0.8",
+    "@types/pug": "^2.0.10"
+  }
+}

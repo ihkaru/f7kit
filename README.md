@@ -1,0 +1,69 @@
+# f7kit
+
+> **CLI-only, lightweight, agent-ready Framework7 docs compiler, Artisan-style generator, and multi-framework Agent Skill.**
+
+`f7kit` compiles official Framework7 upstream repositories (`framework7`, `framework7-website`, `framework7-icons`) into a local SQLite WAL + FTS5 registry and a compressed passive index (`AGENTS.md`), eliminating AI UI hallucinations and ensuring coding agents always use mature, built-in Framework7 components.
+
+## Why CLI-Only?
+
+- **Zero ambient token bloat:** Unlike eager-loaded tool schemas, `f7kit` pairs a compact `AGENTS.md` passive index (~4–6 KB, containing 100% of built-in component slugs) with fast sub-50 ms CLI lookups.
+- **100% offline & deterministic:** Powered by `bun:sqlite` FTS5 (BM25) + curated UI alias expansion (`"bottom sheet"` → `sheet-modal`, `"drawer"` → `panel`).
+- **Artisan-style generators & static audit:** Scaffold idiomatic `.f7` / `.f7.html` / plain HTML components (`make:page`, `make:sheet`, `make:form`, `make:crud`, `add`) and validate them with `f7kit audit --staged`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Up["Upstream Repos (framework7, website, icons)"] --> Sync["Sparse Git Sync"]
+  Sync --> Parse["Lazy Lossless Parsers (Pug, TS, LESS, Demos, Icons)"]
+  Parse --> Gate["Quality Gate (100% Inventory Coverage)"]
+  Gate --> DB["SQLite WAL + FTS5 + JSON Registry"]
+  DB --> CLI["f7kit CLI (search, get, demo, recommend, make:*, audit)"]
+  CLI --> Proj["Project AGENTS.md + SKILL.md + Generated Code"]
+```
+
+## Installation
+
+### Local / Source Install
+
+```bash
+git clone https://github.com/ihkaru/f7kit.git
+cd f7kit
+./install.sh
+```
+
+### Skill-Only Install (`npx skills`)
+
+```bash
+npx skills add ihkaru/f7kit --skill framework7-js
+```
+
+## Quickstart
+
+```bash
+# 1. Sync upstream Framework7 v9 (Core / Vanilla JS)
+f7kit sync --from-source --fw core --json
+
+# 2. Initialize & Boost your Framework7 project
+cd /path/to/your-f7-app
+f7kit init --json
+f7kit boost --agent agy --json
+
+# 3. Discover & Scaffold
+f7kit recommend "mobile bottom filter sheet" --json
+f7kit demo sheet-modal --json
+f7kit make:sheet product-filter --variant swipe --json
+f7kit make:form checkout --fields "name:text:required,method:smart-select,agree:toggle" --json
+f7kit audit --staged --json
+```
+
+## Multi-Framework Roadmap
+
+- **Phase 1 (Current):** `core` (Vanilla JS — `.f7` Router Components & plain HTML/JS; aliases: `js`, `vanilla`)
+- **Phase 5a:** `svelte` (Svelte 5 runes & snippets + 107 Kitchen Sink pages)
+- **Phase 5b:** `vue` (Vue 3 SFC)
+- **Phase 5c:** `react` (React JSX/TSX)
+
+## License
+
+MIT © 2026 ihkaru

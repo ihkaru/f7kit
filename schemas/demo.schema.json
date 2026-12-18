@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "f7kit-demo",
+  "type": "object",
+  "required": ["fw", "slug", "title", "origin", "filename", "source"],
+  "properties": {
+    "fw": { "type": "string" },
+    "slug": { "type": "string" },
+    "title": { "type": "string" },
+    "component_slug": { "type": "string" },
+    "origin": { "type": "string", "enum": ["kitchen-sink", "docs-demos"] },
+    "filename": { "type": "string" },
+    "route_path": { "type": ["string", "null"] },
+    "source": { "type": "string" },
+    "f7_modules": { "type": "array", "items": { "type": "string" } },
+    "icons": { "type": "array", "items": { "type": "string" } },
+    "classes": { "type": "array", "items": { "type": "string" } },
+    "variants": { "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "f7kit-envelope",
+  "type": "object",
+  "required": ["ok", "command", "version", "fw", "warnings", "next_actions"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "command": { "type": "string" },
+    "version": { "type": "string" },
+    "fw": { "type": "string" },
+    "f7_version": { "type": ["string", "null"] },
+    "data": {},
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "upstream_shas": { "type": "object" },
+        "refs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "exit_code", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "exit_code": { "type": "integer" },
+        "message": { "type": "string" },
+        "details": {},
+        "suggestions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "next_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["command", "reason"],
+        "properties": {
+          "command": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

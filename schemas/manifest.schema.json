@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "f7kit-manifest",
+  "type": "object",
+  "required": ["schema_version", "f7_version", "built_at", "frameworks", "upstream_shas", "coverage", "quality_gate"],
+  "properties": {
+    "schema_version": { "type": "integer" },
+    "f7_version": { "type": "string" },
+    "ref": { "type": "string" },
+    "built_at": { "type": "string" },
+    "frameworks": { "type": "array", "items": { "type": "string" } },
+    "upstream_shas": { "type": "object" },
+    "coverage": { "type": "object" },
+    "quality_gate": {
+      "type": "object",
+      "required": ["passed", "errors", "warnings"],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "errors": { "type": "array", "items": { "type": "string" } },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

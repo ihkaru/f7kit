@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.cache/
+.upstream/
+.f7kit-tmp/
+*.db-wal
+*.db-shm
+coverage/
+.DS_Store

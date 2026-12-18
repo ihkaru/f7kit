@@ -1,0 +1,27 @@
+name: Release Binary
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun build bin/f7kit.ts --compile --outfile dist/f7kit-linux-x64 --external pug --external less --external typescript --external node-html-parser
+      - run: cd dist && sha256sum f7kit-linux-x64 > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/f7kit-linux-x64
+            dist/SHA256SUMS.txt

@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "f7kit-component",
+  "type": "object",
+  "required": ["fw", "slug", "name", "kind"],
+  "properties": {
+    "fw": { "type": "string" },
+    "slug": { "type": "string" },
+    "name": { "type": "string" },
+    "dir_name": { "type": ["string", "null"] },
+    "doc_slug": { "type": ["string", "null"] },
+    "kind": { "type": "string", "enum": ["core-builtin", "internal-base", "optional-js", "css-only", "pattern"] },
+    "category": { "type": "string" },
+    "summary": { "type": "string" },
+    "has_js": { "type": "boolean" },
+    "import_name": { "type": ["string", "null"] },
+    "css_var_count": { "type": "integer" },
+    "demo_count": { "type": "integer" },
+    "related": { "type": "array", "items": { "type": "string" } }
+  }
+}
