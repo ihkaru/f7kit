@@ -202,16 +202,16 @@ const loadMore = () => {
     const tpl = `<div class="page page-master-detail">
   ${nav}
   <div class="page-content">
-    <div class="row">
-      <div class="col-100 medium-40">
-        <div class="list links-list list-strong inset">
+    <div class="grid grid-cols-1 medium-grid-cols-2 grid-gap">
+      <div>
+        <div class="list links-list list-strong list-dividers-ios inset">
           <ul>
             <li><a href="#" @click=\${() => selectItem('Item A')}>Item A</a></li>
             <li><a href="#" @click=\${() => selectItem('Item B')}>Item B</a></li>
           </ul>
         </div>
       </div>
-      <div class="col-100 medium-60">
+      <div>
         <div class="block block-strong inset">
           <p>Selected: <strong>\${selected}</strong></p>
         </div>
@@ -650,10 +650,12 @@ export function renderCoreList(opts: {
   const ext = extForStyle(opts.style);
   const mods: string[] = [];
   let listBody = '';
+  let listScript = '';
 
   if (opts.variant === 'swipeout') {
     mods.push('swipeout');
-    listBody = `<div class="list list-strong inset dividers-ios">
+    listScript = `const items = props.items || [{ title: 'Item 1' }, { title: 'Item 2' }];`;
+    listBody = `<div class="list list-strong inset list-dividers-ios">
   <ul>
     \${items.map((item) => $h\`
       <li class="swipeout">
@@ -673,7 +675,7 @@ export function renderCoreList(opts: {
 </div>`;
   } else if (opts.variant === 'accordion') {
     mods.push('accordion');
-    listBody = `<div class="list list-strong inset accordion-list">
+    listBody = `<div class="list list-strong inset list-dividers-ios accordion-list">
   <ul>
     <li class="accordion-item">
       <a class="item-link item-content" href="#">
@@ -687,7 +689,7 @@ export function renderCoreList(opts: {
 </div>`;
   } else if (opts.variant === 'sortable') {
     mods.push('sortable');
-    listBody = `<div class="list list-strong inset sortable sortable-enabled">
+    listBody = `<div class="list list-strong inset list-dividers-ios sortable sortable-enabled">
   <ul>
     <li>
       <div class="item-content">
@@ -697,12 +699,31 @@ export function renderCoreList(opts: {
     </li>
   </ul>
 </div>`;
+  } else if (opts.variant === 'contacts') {
+    mods.push('contacts-list');
+    listBody = `<div class="list list-strong inset list-dividers-ios contacts-list">
+  <div class="list-group">
+    <ul>
+      <li class="list-group-title">A</li>
+      <li>
+        <div class="item-content">
+          <div class="item-inner"><div class="item-title">Aaron</div></div>
+        </div>
+      </li>
+    </ul>
+  </div>
+</div>`;
+  } else if (opts.variant === 'virtual') {
+    mods.push('virtual-list');
+    listBody = `<div class="list list-strong inset list-dividers-ios virtual-list">
+  <ul></ul>
+</div>`;
   } else if (opts.variant === 'cards') {
     mods.push('card');
     listBody = `<div class="card card-outline-md">
   <div class="card-header">${title}</div>
   <div class="card-content">
-    <div class="list links-list">
+    <div class="list links-list list-dividers-ios">
       <ul>
         <li><a href="#">Item 1</a></li>
         <li><a href="#">Item 2</a></li>
@@ -711,8 +732,9 @@ export function renderCoreList(opts: {
   </div>
 </div>`;
   } else {
-    const mediaClass = opts.variant === 'media' ? ' media-list' : '';
-    listBody = `<div class="list list-strong inset dividers-ios${mediaClass}">
+    const extraClass =
+      opts.variant === 'media' ? ' media-list' : opts.variant === 'simple' ? ' simple-list' : '';
+    listBody = `<div class="list list-strong inset list-dividers-ios${extraClass}">
   <ul>
     <li>
       <a href="#" class="item-link item-content">
@@ -731,7 +753,7 @@ export function renderCoreList(opts: {
 
   return {
     relPath: `components/${opts.name}-list${ext}`,
-    content: wrapComponent(opts.style, listBody),
+    content: wrapComponent(opts.style, listBody, listScript),
     requiredModules: mods,
   };
 }

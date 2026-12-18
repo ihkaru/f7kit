@@ -20,6 +20,9 @@ export interface QualityGateInput {
   docs: DocRecord[];
   demos: DemoRecord[];
   cssVars: CssVarRecord[];
+  apisCount: number;
+  minApis?: number;
+  minCssVars?: number;
   iconsCount: number;
   passiveIndex: string;
   maxPassiveIndexBytes?: number;
@@ -74,7 +77,33 @@ export function runQualityGate(input: QualityGateInput): QualityGateReport {
   }
 
   if (input.iconsCount <= 0) {
-    errors.push('Icons catalog is empty (expected ~2,500+ icons).');
+    errors.push('Icons catalog is empty (expected ~1,200+ icons).');
+  }
+
+  if (input.minApis && input.apisCount < input.minApis) {
+    errors.push(`Parsed API count (${input.apisCount}) fell below minimum floor (${input.minApis}). Check src/parsers/dts.ts.`);
+  }
+  if (input.minCssVars && input.cssVars.length < input.minCssVars) {
+    errors.push(`Parsed CSS vars count (${input.cssVars.length}) fell below minimum floor (${input.minCssVars}). Check src/parsers/less-vars.ts.`);
+  }
+
+  const unlinkedComponents = input.components
+    .filter((c) => c.doc_slug === null && c.kind !== 'internal-base')
+    .map((c) => c.slug);
+  if (unlinkedComponents.length > 0) {
+    errors.push(`Unlinked component(s) with doc_slug=null: ${unlinkedComponents.join(', ')} (update crosswalk.ts).`);
+  }
+
+  const linkedDocSlugs = new Set<string>();
+  for (const c of input.components) {
+    if (c.doc_slug) linkedDocSlugs.add(c.doc_slug);
+    linkedDocSlugs.add(c.slug);
+  }
+  const unmappedComponentDocs = input.docs
+    .filter((d) => d.category === 'Components' && !linkedDocSlugs.has(d.slug))
+    .map((d) => d.slug);
+  if (unmappedComponentDocs.length > 0) {
+    errors.push(`Unmapped Components doc(s): ${unmappedComponentDocs.join(', ')} (update crosswalk.ts).`);
   }
 
   // Duplicate check
@@ -136,9 +165,12 @@ export function runQualityGate(input: QualityGateInput): QualityGateReport {
       css_var_files_parsed: input.parsedCssVarDirs.length,
       css_var_files_missing: cssVarMissing,
       css_vars_total: input.cssVars.length,
+      apis_total: input.apisCount,
       icons_total: input.iconsCount,
       passive_index_bytes: passiveBytes,
       passive_index_missing_components: passiveMissingComponents,
+      unlinked_components: unlinkedComponents,
+      unmapped_component_docs: unmappedComponentDocs,
       leaked_mixins: leakedMixins,
     },
   };

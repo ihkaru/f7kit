@@ -62,6 +62,9 @@ export const COMMAND_SPECS: CommandSpec[] = [
       { name: 'from-source', type: 'boolean', default: false, description: 'Clone/update sparse upstream git repos and compile locally' },
       { name: 'from-release', type: 'boolean', default: false, description: 'Download pre-built registry tarball from GitHub Releases' },
       { name: 'ref', type: 'string', description: 'Git tag, branch, or SHA for framework7 repo (default: latest tag)' },
+      { name: 'website-ref', type: 'string', description: 'Git tag, branch, or SHA for framework7-website repo' },
+      { name: 'icons-ref', type: 'string', description: 'Git tag, branch, or SHA for framework7-icons repo' },
+      { name: 'update-catalog', type: 'boolean', default: false, description: 'Also refresh skills/framework7-js/references/catalog.md' },
       { name: 'check', type: 'boolean', default: false, description: 'Check if upstream has newer commits/tags; exits 4 if stale' },
       { name: 'force', type: 'boolean', default: false, description: 'Force full recompile even if upstream SHAs match' },
     ],
@@ -389,6 +392,19 @@ export const COMMAND_SPECS: CommandSpec[] = [
     ],
     flags: [],
     examples: ['f7kit annotations list --json', 'f7kit annotations rm sheet-modal --json'],
+  },
+  {
+    name: 'diff',
+    group: 'governance',
+    summary: 'Compare two locally synced Framework7 registry versions (added/removed components, modules, docs, demos, APIs, CSS vars, icons)',
+    args: [
+      { name: 'from-ver', required: true, description: 'Baseline version tag (e.g. v9.3.0)' },
+      { name: 'to-ver', required: true, description: 'Target version tag (e.g. v9.4.0)' },
+    ],
+    flags: [
+      { name: 'summary-only', type: 'boolean', default: false, description: 'Omit item lists and return summary counts only' },
+    ],
+    examples: ['f7kit diff v9.3.0 v9.4.0 --json', 'f7kit diff v9.3.0 v9.4.0 --summary-only --json'],
   },
   {
     name: 'schema',

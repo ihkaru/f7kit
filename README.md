@@ -54,8 +54,15 @@ f7kit recommend "mobile bottom filter sheet" --json
 f7kit demo sheet-modal --json
 f7kit make:sheet product-filter --variant swipe --json
 f7kit make:form checkout --fields "name:text:required,method:smart-select,agree:toggle" --json
+f7kit make:crud product --fields "name:text:required,price:number" --register-route --json
 f7kit audit --staged --json
+f7kit diff v9.3.0 v9.4.0 --json
 ```
+
+## Upgrading & CI Workflows
+
+- See [docs/UPGRADING.md](docs/UPGRADING.md) for routine syncs, version-skew checks (`f7kit doctor`), `f7kit diff`, and Quality Gate troubleshooting.
+- GitHub Actions workflow templates (`ci`, `sync-registry`, `release`) are provided in [docs/workflows/](docs/workflows/).
 
 ## Multi-Framework Roadmap
 

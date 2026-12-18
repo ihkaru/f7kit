@@ -28,7 +28,7 @@
 | `form` | optional-js | `Form` | 0 | 2 | `form-data`, `form-storage` |
 | `gauge` | optional-js | `Gauge` | 0 | 1 | `gauge` |
 | `grid` | css-only | — | 1 | 1 | `grid` |
-| `icon` | css-only | — | 0 | 0 | — |
+| `icons` | css-only | — | 0 | 1 | `icons` |
 | `infinite-scroll` | optional-js | `InfiniteScroll` | 0 | 1 | `infinite-scroll` |
 | `inputs` | optional-js | `Input` | 55 | 1 | `inputs` |
 | `link` | css-only | — | 4 | 0 | — |
@@ -100,7 +100,6 @@
 - `color-themes-generate` (docs-demos: `color-themes-generate.f7.html`)
 - `fab` (kitchen-sink: `fab.html`)
 - `home` (kitchen-sink: `home.html`)
-- `icons` (kitchen-sink: `icons.html`)
 - `list` (kitchen-sink: `list.html`)
 - `master-detail-detail` (kitchen-sink: `master-detail-detail.html`)
 - `master-detail-master` (kitchen-sink: `master-detail-master.html`)

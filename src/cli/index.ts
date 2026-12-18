@@ -25,6 +25,7 @@ import {
   handleAnnotate,
   handleAnnotations,
   handleAudit,
+  handleDiff,
   handleExport,
   handleSchema,
 } from '../commands/governance.ts';
@@ -110,6 +111,8 @@ export async function runCli(argv: string[]): Promise<ExitCode> {
         return await handleSchema(parsed.globalFlags, parsed.positionals);
       case 'export':
         return await handleExport(parsed.globalFlags, parsed.positionals, parsed.commandFlags);
+      case 'diff':
+        return await handleDiff(parsed.globalFlags, parsed.positionals, parsed.commandFlags);
       default:
         if (command.startsWith('make:')) {
           return await handleMake(command, parsed.globalFlags, parsed.positionals, parsed.commandFlags);

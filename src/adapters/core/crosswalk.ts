@@ -3,6 +3,7 @@ export const DIR_TO_DOC_SLUG: Record<string, string | null> = {
   card: 'cards',
   chip: 'chips',
   fab: 'floating-action-button',
+  icon: 'icons',
   input: 'inputs',
   list: 'list-view',
   range: 'range-slider',

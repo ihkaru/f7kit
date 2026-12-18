@@ -5,7 +5,7 @@ import { ExitCode, F7KitError } from '../cli/exit-codes.ts';
 import { UI_ALIASES } from '../core/aliases.ts';
 import { F7Database, type RegistryBundle } from '../core/db.ts';
 import { buildCatalogMarkdown, buildLlmsFullTxt, buildLlmsTxt, buildPassiveIndex } from '../core/emitters.ts';
-import { getRegistriesDir, getRegistryDir } from '../core/paths.ts';
+import { getRegistriesDir, getRegistryDir, getRepoRoot } from '../core/paths.ts';
 import { runQualityGate } from '../core/quality-gate.ts';
 import type { ComponentRecord, DocRecord, FrameworkId, Manifest } from '../core/types.ts';
 import {
@@ -20,6 +20,9 @@ export interface SyncOptions {
   fromSource?: boolean;
   fromRelease?: boolean;
   ref?: string;
+  websiteRef?: string;
+  iconsRef?: string;
+  updateCatalog?: boolean;
   check?: boolean;
   force?: boolean;
   verbose?: boolean;
@@ -65,7 +68,11 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
     };
   }
 
-  const remoteShas = await checkRemoteShas(opts.ref);
+  const remoteShas = await checkRemoteShas({
+    f7Ref: opts.ref,
+    websiteRef: opts.websiteRef,
+    iconsRef: opts.iconsRef,
+  });
   const currentRegDir = getRegistryDir();
   const currentManifest: Manifest | null =
     currentRegDir && fs.existsSync(path.join(currentRegDir, 'manifest.json'))
@@ -102,9 +109,15 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
 
   // Fetch all 3 sparse upstream repos in parallel
   const syncedRepos = await Promise.all(
-    UPSTREAM_REPOS.map((repo) =>
-      syncSparseRepo(repo, repo.id === 'framework7' ? opts.ref : undefined, opts.verbose),
-    ),
+    UPSTREAM_REPOS.map((repo) => {
+      const refOverride =
+        repo.id === 'framework7'
+          ? opts.ref
+          : repo.id === 'framework7-website'
+            ? opts.websiteRef
+            : opts.iconsRef;
+      return syncSparseRepo(repo, refOverride, opts.verbose);
+    }),
   );
   const repoMap = Object.fromEntries(syncedRepos.map((r, idx) => [UPSTREAM_REPOS[idx].id, r]));
 
@@ -350,9 +363,30 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
     docs,
     demos,
     cssVars,
+    apisCount: apis.length,
+    minApis: 500,
+    minCssVars: 500,
     iconsCount: icons.length,
     passiveIndex,
   });
+
+  // Check framework7 vs framework7-website major.minor skew
+  let websiteF7Version: string | null = null;
+  try {
+    const webPkg = JSON.parse(fs.readFileSync(path.join(websiteDir, 'package.json'), 'utf8'));
+    if (typeof webPkg?.dependencies?.framework7 === 'string') {
+      websiteF7Version = webPkg.dependencies.framework7.replace(/^[\^~>=<]+/, '');
+    }
+  } catch {
+    websiteF7Version = null;
+  }
+  const f7MM = f7Version.match(/^(\d+\.\d+)/)?.[1];
+  const webMM = websiteF7Version?.match(/^(\d+\.\d+)/)?.[1];
+  if (f7MM && webMM && f7MM !== webMM) {
+    gate.warnings.push(
+      `Upstream version skew: framework7 is ${f7Version} while framework7-website targets ${websiteF7Version}`,
+    );
+  }
 
   if (!gate.passed) {
     throw new F7KitError(
@@ -372,6 +406,7 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
   const manifest: Manifest = {
     schema_version: 1,
     f7_version: f7Version,
+    website_f7_version: websiteF7Version,
     ref: opts.ref || 'HEAD',
     built_at: new Date().toISOString(),
     frameworks: ['core'],
@@ -435,6 +470,14 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
   if (fs.existsSync(targetDir)) fs.rmSync(targetDir, { recursive: true, force: true });
   fs.renameSync(tmpDir, targetDir);
   fs.writeFileSync(path.join(registriesDir, 'current.txt'), versionTag + '\n', 'utf8');
+
+  if (opts.updateCatalog) {
+    const skillRefDir = path.join(getRepoRoot(), 'skills/framework7-js/references');
+    if (fs.existsSync(path.dirname(skillRefDir))) {
+      fs.mkdirSync(skillRefDir, { recursive: true });
+      fs.writeFileSync(path.join(skillRefDir, 'catalog.md'), catalogMd, 'utf8');
+    }
+  }
 
   return {
     changed: true,

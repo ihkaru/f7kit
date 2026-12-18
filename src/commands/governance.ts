@@ -148,3 +148,99 @@ export async function handleExport(
   }
   return ExitCode.OK;
 }
+
+function diffSets(fromArr: string[], toArr: string[]): { added: string[]; removed: string[] } {
+  const fromSet = new Set(fromArr);
+  const toSet = new Set(toArr);
+  return {
+    added: toArr.filter((x) => !fromSet.has(x)).sort(),
+    removed: fromArr.filter((x) => !toSet.has(x)).sort(),
+  };
+}
+
+function collectRegistryKeys(regDir: string, fw: GlobalFlags['fw']): Record<string, string[]> {
+  const db = openRegistryDb(regDir);
+  try {
+    const components = (db.db.query('SELECT slug FROM components WHERE fw = ?').all(fw) as { slug: string }[]).map((r) => r.slug);
+    const modules = (db.db.query('SELECT name FROM modules').all() as { name: string }[]).map((r) => r.name);
+    const docs = (db.db.query('SELECT slug FROM docs WHERE fw = ?').all(fw) as { slug: string }[]).map((r) => r.slug);
+    const demos = (db.db.query('SELECT slug FROM demos WHERE fw = ?').all(fw) as { slug: string }[]).map((r) => r.slug);
+    const apis = (db.db.query('SELECT component_slug, kind, name FROM apis').all() as { component_slug: string; kind: string; name: string }[]).map(
+      (r) => `${r.component_slug}:${r.kind}:${r.name}`,
+    );
+    const css_vars = (db.db.query('SELECT component_slug, theme, name FROM css_vars').all() as { component_slug: string; theme: string; name: string }[]).map(
+      (r) => `${r.component_slug}:${r.theme}:${r.name}`,
+    );
+    const icons = (db.db.query('SELECT name FROM icons').all() as { name: string }[]).map((r) => r.name);
+    return { components, modules, docs, demos, apis, css_vars, icons };
+  } finally {
+    db.close();
+  }
+}
+
+export async function handleDiff(
+  flags: GlobalFlags,
+  positionals: string[],
+  cmdFlags: Record<string, string | boolean | number>,
+): Promise<ExitCode> {
+  const fromVer = positionals[0]?.trim();
+  const toVer = positionals[1]?.trim();
+  if (!fromVer || !toVer) {
+    throw new F7KitError(ExitCode.USAGE_OR_VALIDATION_ERROR, 'MISSING_ARGS', 'Usage: f7kit diff <from-ver> <to-ver>');
+  }
+
+  const fromDir = getRegistryDir(fromVer);
+  if (!fromDir) {
+    throw new F7KitError(
+      ExitCode.NOT_FOUND,
+      'REGISTRY_VERSION_NOT_FOUND',
+      `Synced registry for '${fromVer}' not found.`,
+      { ver: fromVer },
+      [`Run: f7kit sync --from-source --ref ${fromVer}`],
+    );
+  }
+  const toDir = getRegistryDir(toVer);
+  if (!toDir) {
+    throw new F7KitError(
+      ExitCode.NOT_FOUND,
+      'REGISTRY_VERSION_NOT_FOUND',
+      `Synced registry for '${toVer}' not found.`,
+      { ver: toVer },
+      [`Run: f7kit sync --from-source --ref ${toVer}`],
+    );
+  }
+
+  const fromKeys = collectRegistryKeys(fromDir, flags.fw);
+  const toKeys = collectRegistryKeys(toDir, flags.fw);
+
+  const categories = ['components', 'modules', 'docs', 'demos', 'apis', 'css_vars', 'icons'] as const;
+  const details: Record<string, { added: string[]; removed: string[] }> = {};
+  const summary: Record<string, { added: number; removed: number }> = {};
+  let hasChanges = false;
+
+  for (const cat of categories) {
+    const d = diffSets(fromKeys[cat], toKeys[cat]);
+    details[cat] = d;
+    summary[cat] = { added: d.added.length, removed: d.removed.length };
+    if (d.added.length > 0 || d.removed.length > 0) hasChanges = true;
+  }
+
+  const hasBreakingRemovals =
+    summary.components.removed > 0 ||
+    summary.modules.removed > 0 ||
+    summary.apis.removed > 0 ||
+    summary.css_vars.removed > 0;
+
+  const payload = cmdFlags['summary-only']
+    ? { from: fromVer, to: toVer, has_changes: hasChanges, has_breaking_removals: hasBreakingRemovals, summary }
+    : { from: fromVer, to: toVer, has_changes: hasChanges, has_breaking_removals: hasBreakingRemovals, summary, diff: details };
+
+  emitSuccess('diff', flags, payload, {
+    humanRender: () =>
+      [
+        `Diff ${fromVer} -> ${toVer} (changes=${hasChanges}, breaking_removals=${hasBreakingRemovals})`,
+        ...categories.map((c) => `  ${c.padEnd(12)} +${summary[c].added} / -${summary[c].removed}`),
+      ].join('\n'),
+  });
+  return ExitCode.OK;
+}

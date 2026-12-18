@@ -92,23 +92,67 @@ describe('Generators, Patcher & Static Audit', () => {
       const popup = coreAdapter.renderPopup({ name: 'preview', title: 'Preview', variant: 'push', style: 'f7' });
       const actions = coreAdapter.renderActions({ name: 'item', variant: 'groups', style: 'f7' });
       const popover = coreAdapter.renderPopover({ name: 'menu', style: 'f7' });
-      for (const art of [page, sheet, form, popup, actions, popover]) {
-        expect(art.content).not.toContain('export const ');
+      const masterDetail = coreAdapter.renderPage({
+        name: 'detail',
+        title: 'Detail',
+        layout: 'master-detail',
+        back: true,
+        style: 'f7',
+      });
+      expect(masterDetail.content).toContain('grid-cols-1 medium-grid-cols-2');
+      expect(masterDetail.content).not.toContain('col-100');
+      expect(masterDetail.content).not.toContain('medium-40');
+
+      const swipeoutList = coreAdapter.renderList({ name: 'orders', title: 'Orders', variant: 'swipeout', style: 'f7' });
+      expect(swipeoutList.content).toContain('list-dividers-ios');
+      expect(swipeoutList.content).not.toContain(' dividers-ios');
+      expect(swipeoutList.content).toContain('const items =');
+
+      const allArtifacts = [
+        ...['standard', 'tabs', 'searchbar', 'ptr', 'infinite', 'master-detail'].map((layout) =>
+          coreAdapter.renderPage({ name: `p-${layout}`, title: 'P', layout, back: true, style: 'f7' }),
+        ),
+        coreAdapter.renderComponent({ name: 'c', title: 'C', style: 'f7' }),
+        sheet,
+        popup,
+        coreAdapter.renderDialog({ name: 'd' }),
+        actions,
+        popover,
+        form,
+        ...['simple', 'media', 'sortable', 'swipeout', 'accordion', 'contacts', 'virtual', 'cards'].map((variant) =>
+          coreAdapter.renderList({ name: `l-${variant}`, title: 'L', variant, style: 'f7' }),
+        ),
+        coreAdapter.renderStore({ name: 's' }),
+        ...coreAdapter.renderCrud({ resource: 'item', fields: [], style: 'f7' }),
+      ];
+
+      for (const art of allArtifacts) {
         expect(art.content).not.toContain('$onBeforeRemove');
+        if (art.relPath.endsWith('.f7') || art.relPath.endsWith('.f7.html')) {
+          expect(art.content).not.toContain('export const ');
+        }
+        const scriptMatch = art.content.match(/<script>([\s\S]*?)<\/script>/);
+        const js = scriptMatch ? scriptMatch[1] : art.content;
+        const body = js
+          .replace(/^\s*import\s+[\s\S]*?;\s*$/gm, '')
+          .replace(/\bexport\s+default\b/, 'return')
+          .replace(/\bexport\s+function\b/g, 'function')
+          .replace(/\bexport\s+const\b/g, 'const');
+        expect(() => new Function('$render', '$h', body)).not.toThrow();
       }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  test('audit catches raw <dialog>, broken .page, direct <li> in .list, and missing .destroy()', async () => {
+  test('audit catches raw <dialog>, broken .page, direct <li> in .list, deprecated v8 classes, and missing .destroy()', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'f7kit-audit-bad-'));
     try {
       const project = coreAdapter.detectProject(tmp);
       fs.mkdirSync(path.join(tmp, 'src/pages'), { recursive: true });
       fs.writeFileSync(
         path.join(tmp, 'src/pages/bad.f7'),
-        `<template><div class="page"><dialog open>Hi</dialog><div class="list"><li>bad</li></div></div></template>
+        `<template><div class="page"><dialog open>Hi</dialog><div class="row no-gap"><div class="col-100 medium-40"></div></div><div class="list dividers-ios"><li>bad</li></div></div></template>
          <script>const s = $f7.sheet.create({ el: '.s' });</script>`,
       );
       const res = await runAudit({ cwd: tmp, paths: ['src'], staged: false, adapter: coreAdapter, project, db: null });
@@ -116,7 +160,10 @@ describe('Generators, Patcher & Static Audit', () => {
       expect(rules).toContain('f7/no-raw-html-control');
       expect(rules).toContain('f7/broken-dom-structure');
       expect(rules).toContain('f7/missing-destroy');
+      expect(rules).toContain('f7/deprecated-v8-class');
       expect(res.issues.some((i) => i.message.includes('direct <li>'))).toBe(true);
+      expect(res.issues.some((i) => i.message.includes("'col-100'"))).toBe(true);
+      expect(res.issues.some((i) => i.message.includes("'dividers-ios'"))).toBe(true);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

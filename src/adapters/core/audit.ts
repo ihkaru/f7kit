@@ -145,9 +145,58 @@ export function auditCoreFile(
     }
   }
 
-  // 7. Unknown --f7-* CSS variables
+  // 6b. Deprecated Framework7 v7/v8 layout classes
+  if (isMarkup) {
+    const classRegex = /class\s*=\s*["']([^"']+)["']/gi;
+    let cm: RegExpExecArray | null;
+    while ((cm = classRegex.exec(content)) !== null) {
+      const tokens = cm[1].split(/\s+/).filter(Boolean);
+      const pos = lineColAt(content, cm.index);
+      for (const tok of tokens) {
+        if (/^col-(?:\d+|auto)$/.test(tok)) {
+          issues.push({
+            rule: 'f7/deprecated-v8-class',
+            severity: 'warn',
+            file: filePath,
+            ...pos,
+            message: `Deprecated v7/v8 grid class '${tok}'.`,
+            fix_hint: "Use v9 CSS Grid (.grid .grid-cols-* .grid-gap). See 'f7kit demo grid'.",
+          });
+        } else if (/^(?:xsmall|small|medium|large|xlarge)-\d+$/.test(tok)) {
+          issues.push({
+            rule: 'f7/deprecated-v8-class',
+            severity: 'warn',
+            file: filePath,
+            ...pos,
+            message: `Deprecated v7/v8 responsive column class '${tok}'.`,
+            fix_hint: "Use v9 '.medium-grid-cols-*' on '.grid'. See 'f7kit demo grid'.",
+          });
+        } else if (tok === 'no-gap') {
+          issues.push({
+            rule: 'f7/deprecated-v8-class',
+            severity: 'warn',
+            file: filePath,
+            ...pos,
+            message: "Deprecated v7/v8 class 'no-gap'.",
+            fix_hint: "Omit 'grid-gap' on '.grid' in Framework7 v9.",
+          });
+        } else if (tok === 'dividers-ios') {
+          issues.push({
+            rule: 'f7/deprecated-v8-class',
+            severity: 'warn',
+            file: filePath,
+            ...pos,
+            message: "Use 'list-dividers-ios' instead of 'dividers-ios' in Framework7 v9.",
+            fix_hint: "Replace 'dividers-ios' with 'list-dividers-ios'.",
+          });
+        }
+      }
+    }
+  }
+
+  // 7. Unknown --f7-* / --skeleton-* CSS variables
   if (isStyle && ctx.db) {
-    const cssVarRegex = /(--f7-[a-z0-9-]+)\s*:/gi;
+    const cssVarRegex = /(--(?:f7|skeleton)-[a-z0-9-]+)\s*:/gi;
     let m: RegExpExecArray | null;
     while ((m = cssVarRegex.exec(content)) !== null) {
       const varName = m[1];

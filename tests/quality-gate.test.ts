@@ -73,6 +73,7 @@ function makeFixture() {
     docs,
     demos,
     cssVars: [{ component_slug: 'sheet-modal', theme: 'root' as const, name: '--f7-sheet-bg-color', value: '#fff' }],
+    apisCount: 10,
     iconsCount: 2500,
     passiveIndex: 'COMPONENTS: sheet-modal\n',
   };
@@ -107,5 +108,31 @@ describe('Quality Gate', () => {
     const gate = runQualityGate(fx);
     expect(gate.passed).toBe(false);
     expect(gate.coverage.passive_index_missing_components).toEqual(['sheet-modal']);
+  });
+
+  test('fails if a non-internal component has doc_slug=null or an unmapped Components doc exists', () => {
+    const fx = makeFixture();
+    fx.components[0].doc_slug = null;
+    const gate1 = runQualityGate(fx);
+    expect(gate1.passed).toBe(false);
+    expect(gate1.coverage.unlinked_components).toEqual(['sheet-modal']);
+
+    const fx2 = makeFixture();
+    fx2.docs.push({
+      ...fx2.docs[0],
+      slug: 'orphan-comp',
+      title: 'Orphan Comp',
+      category: 'Components',
+    });
+    fx2.expectedDocSlugs.push('orphan-comp');
+    const gate2 = runQualityGate(fx2);
+    expect(gate2.passed).toBe(false);
+    expect(gate2.coverage.unmapped_component_docs).toEqual(['orphan-comp']);
+  });
+
+  test('fails if apisCount falls below minApis floor', () => {
+    const fx = makeFixture();
+    const gate = runQualityGate({ ...fx, apisCount: 5, minApis: 50 });
+    expect(gate.passed).toBe(false);
   });
 });

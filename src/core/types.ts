@@ -147,9 +147,12 @@ export interface QualityGateReport {
     css_var_files_parsed: number;
     css_var_files_missing: string[];
     css_vars_total: number;
+    apis_total: number;
     icons_total: number;
     passive_index_bytes: number;
     passive_index_missing_components: string[];
+    unlinked_components: string[];
+    unmapped_component_docs: string[];
     leaked_mixins: string[];
   };
 }
@@ -157,6 +160,7 @@ export interface QualityGateReport {
 export interface Manifest {
   schema_version: number;
   f7_version: string;
+  website_f7_version?: string | null;
   ref: string;
   built_at: string;
   frameworks: FrameworkId[];

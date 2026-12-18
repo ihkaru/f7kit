@@ -58,10 +58,20 @@ async function runCmd(cmd: string[], cwd?: string): Promise<{ code: number; stdo
   return { code, stdout, stderr };
 }
 
-export async function checkRemoteShas(f7Ref?: string): Promise<Record<string, string>> {
+export async function checkRemoteShas(
+  refs?: string | { f7Ref?: string; websiteRef?: string; iconsRef?: string },
+): Promise<Record<string, string>> {
+  const refObj = typeof refs === 'string' ? { f7Ref: refs } : refs ?? {};
   const entries = await Promise.all(
     UPSTREAM_REPOS.map(async (repo) => {
-      const targetRef = repo.id === 'framework7' && f7Ref ? f7Ref : repo.defaultRef;
+      const targetRef =
+        repo.id === 'framework7' && refObj.f7Ref
+          ? refObj.f7Ref
+          : repo.id === 'framework7-website' && refObj.websiteRef
+            ? refObj.websiteRef
+            : repo.id === 'framework7-icons' && refObj.iconsRef
+              ? refObj.iconsRef
+              : repo.defaultRef;
       const res = await runCmd(['git', 'ls-remote', repo.url, targetRef]);
       if (res.code !== 0) {
         throw new F7KitError(

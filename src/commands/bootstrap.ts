@@ -18,6 +18,9 @@ export async function handleSync(flags: GlobalFlags, cmdFlags: Record<string, st
     fromSource: Boolean(cmdFlags['from-source']),
     fromRelease: Boolean(cmdFlags['from-release']),
     ref: typeof cmdFlags.ref === 'string' ? cmdFlags.ref : undefined,
+    websiteRef: typeof cmdFlags['website-ref'] === 'string' ? cmdFlags['website-ref'] : undefined,
+    iconsRef: typeof cmdFlags['icons-ref'] === 'string' ? cmdFlags['icons-ref'] : undefined,
+    updateCatalog: Boolean(cmdFlags['update-catalog']),
     check: Boolean(cmdFlags.check),
     force: Boolean(cmdFlags.force),
     verbose: flags.verbose,
@@ -26,6 +29,7 @@ export async function handleSync(flags: GlobalFlags, cmdFlags: Record<string, st
   emitSuccess('sync', flags, res, {
     f7Version: res.f7_version,
     provenance: { upstream_shas: res.upstream_shas, refs: [typeof cmdFlags.ref === 'string' ? cmdFlags.ref : 'HEAD'] },
+    warnings: res.quality_gate?.warnings ?? [],
     nextActions: [
       { command: 'f7kit about --json', reason: 'Inspect registry coverage and project status' },
       { command: 'f7kit boost --agent agy --json', reason: 'Inject compressed passive index into AGENTS.md' },
@@ -262,6 +266,43 @@ export async function handleDoctor(flags: GlobalFlags): Promise<ExitCode> {
       ok: iconsCount > 0,
       detail: `${manifest?.coverage?.icons_total ?? 0} icons indexed`,
     });
+
+    const f7MM = manifest?.f7_version?.match(/^(\d+\.\d+)/)?.[1];
+    const webMM = manifest?.website_f7_version?.match(/^(\d+\.\d+)/)?.[1];
+    checks.push({
+      name: 'website_version_skew',
+      ok: !f7MM || !webMM || f7MM === webMM,
+      detail:
+        f7MM && webMM && f7MM !== webMM
+          ? `Skew: framework7=${manifest?.f7_version}, framework7-website=${manifest?.website_f7_version}`
+          : `Aligned (${manifest?.f7_version ?? 'unknown'})`,
+    });
+
+    const detected = loadProjectConfig(flags.cwd)?.config ?? getAdapter(flags.fw).detectProject(flags.cwd);
+    const projMM = detected.f7_version?.match(/^(\d+\.\d+)/)?.[1];
+    if (projMM && f7MM) {
+      checks.push({
+        name: 'project_version_skew',
+        ok: projMM === f7MM,
+        detail:
+          projMM === f7MM
+            ? `Project framework7=${detected.f7_version} matches registry v${manifest?.f7_version}`
+            : `Project uses framework7=${detected.f7_version}, registry is v${manifest?.f7_version}`,
+      });
+    }
+
+    const repoCatalog = path.join(getRepoRoot(), 'skills/framework7-js/references/catalog.md');
+    const regCatalog = path.join(regDir, 'core/catalog.md');
+    if (fs.existsSync(repoCatalog) && fs.existsSync(regCatalog)) {
+      const same = fs.readFileSync(repoCatalog, 'utf8') === fs.readFileSync(regCatalog, 'utf8');
+      checks.push({
+        name: 'repo_catalog_freshness',
+        ok: same,
+        detail: same
+          ? 'skills/framework7-js/references/catalog.md matches synced registry'
+          : 'Catalog drifted; run `f7kit export catalog --out skills/framework7-js/references/catalog.md`',
+      });
+    }
   }
 
   const home = os.homedir();
