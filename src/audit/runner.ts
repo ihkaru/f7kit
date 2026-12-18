@@ -4,7 +4,7 @@ import type { FrameworkAdapter } from '../adapters/types.ts';
 import type { F7Database } from '../core/db.ts';
 import type { AuditIssue, ProjectConfig } from '../core/types.ts';
 
-const AUDIT_EXTS = ['.html', '.f7', '.f7.html', '.js', '.ts', '.css', '.less'];
+const AUDIT_EXTS = ['.html', '.f7', '.f7.html', '.svelte', '.js', '.ts', '.css', '.less'];
 
 function collectFiles(targetPath: string, out: string[]): void {
   if (!fs.existsSync(targetPath)) return;

@@ -5,9 +5,11 @@ import type {
   DocRecord,
   ModuleRecord,
   QualityGateReport,
+  WrapperRecord,
 } from './types.ts';
 
 export interface QualityGateInput {
+  componentCategory?: string;
   expectedComponentDirs: string[];
   expectedModuleDirs: string[];
   expectedDocSlugs: string[];
@@ -15,6 +17,10 @@ export interface QualityGateInput {
   expectedDemoSlugs: string[];
   expectedCssVarDirs: string[];
   parsedCssVarDirs: string[];
+  expectedWrapperFiles?: string[];
+  wrappers?: WrapperRecord[];
+  minWrappers?: number;
+  minWrapperProps?: number;
   components: ComponentRecord[];
   modules: ModuleRecord[];
   docs: DocRecord[];
@@ -32,6 +38,9 @@ const LEAKED_PATTERNS = [
   { label: '+cssVars', regex: /\+cssVars\s*\(/ },
   { label: '+examplePreview', regex: /\+examplePreview\s*\(/ },
   { label: '+coreSource', regex: /\+coreSource\b/ },
+  { label: '+svelteLinkRouterProps', regex: /\+svelteLinkRouterProps\b/ },
+  { label: '+svelteLinkActionsProps', regex: /\+svelteLinkActionsProps\b/ },
+  { label: '+svelteLinkIconProps', regex: /\+svelteLinkIconProps\b/ },
   { label: 'extends ../_docs-template', regex: /extends\s+\.\.\/_docs-template/ },
   { label: 'mixin declaration', regex: /^mixin\s+[a-zA-Z0-9_]+\(/m },
 ];
@@ -99,11 +108,29 @@ export function runQualityGate(input: QualityGateInput): QualityGateReport {
     if (c.doc_slug) linkedDocSlugs.add(c.doc_slug);
     linkedDocSlugs.add(c.slug);
   }
+  const compCategory = input.componentCategory ?? 'Components';
   const unmappedComponentDocs = input.docs
-    .filter((d) => d.category === 'Components' && !linkedDocSlugs.has(d.slug))
+    .filter((d) => d.category === compCategory && !linkedDocSlugs.has(d.slug))
     .map((d) => d.slug);
   if (unmappedComponentDocs.length > 0) {
-    errors.push(`Unmapped Components doc(s): ${unmappedComponentDocs.join(', ')} (update crosswalk.ts).`);
+    errors.push(`Unmapped ${compCategory} doc(s): ${unmappedComponentDocs.join(', ')} (update crosswalk.ts).`);
+  }
+
+  let wrappersMissing: string[] = [];
+  let wrapperPropsTotal = 0;
+  if (input.expectedWrapperFiles) {
+    const indexedWrapperFiles = new Set((input.wrappers ?? []).map((w) => w.filename));
+    wrappersMissing = input.expectedWrapperFiles.filter((f) => !indexedWrapperFiles.has(f));
+    if (wrappersMissing.length > 0) {
+      errors.push(`Missing ${wrappersMissing.length} wrapper file(s): ${wrappersMissing.join(', ')}`);
+    }
+    wrapperPropsTotal = (input.wrappers ?? []).reduce((sum, w) => sum + w.props.length, 0);
+    if (input.minWrappers && (input.wrappers?.length ?? 0) < input.minWrappers) {
+      errors.push(`Indexed wrappers (${input.wrappers?.length ?? 0}) below floor (${input.minWrappers}).`);
+    }
+    if (input.minWrapperProps && wrapperPropsTotal < input.minWrapperProps) {
+      errors.push(`Parsed wrapper props (${wrapperPropsTotal}) below floor (${input.minWrapperProps}).`);
+    }
   }
 
   // Duplicate check
@@ -172,6 +199,14 @@ export function runQualityGate(input: QualityGateInput): QualityGateReport {
       unlinked_components: unlinkedComponents,
       unmapped_component_docs: unmappedComponentDocs,
       leaked_mixins: leakedMixins,
+      ...(input.expectedWrapperFiles
+        ? {
+            wrappers_total: input.expectedWrapperFiles.length,
+            wrappers_indexed: input.wrappers?.length ?? 0,
+            wrappers_missing: wrappersMissing,
+            wrapper_props_total: wrapperPropsTotal,
+          }
+        : {}),
     },
   };
 }

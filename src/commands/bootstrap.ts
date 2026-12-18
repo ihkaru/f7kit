@@ -13,8 +13,9 @@ import { writeGeneratedFile } from '../generators/writer.ts';
 import { runSync } from '../sync/pipeline.ts';
 
 export async function handleSync(flags: GlobalFlags, cmdFlags: Record<string, string | boolean | number>): Promise<ExitCode> {
+  const fwAll = Boolean((flags as GlobalFlags & { fwAll?: boolean }).fwAll) || !flags.rawFw;
   const res = await runSync({
-    fw: flags.fw,
+    fw: fwAll ? 'all' : flags.fw,
     fromSource: Boolean(cmdFlags['from-source']),
     fromRelease: Boolean(cmdFlags['from-release']),
     ref: typeof cmdFlags.ref === 'string' ? cmdFlags.ref : undefined,
@@ -47,8 +48,9 @@ export async function handleSync(flags: GlobalFlags, cmdFlags: Record<string, st
 }
 
 export async function handleUpdate(flags: GlobalFlags, cmdFlags: Record<string, string | boolean | number>): Promise<ExitCode> {
+  const fwAll = Boolean((flags as GlobalFlags & { fwAll?: boolean }).fwAll) || !flags.rawFw;
   const syncRes = await runSync({
-    fw: flags.fw,
+    fw: fwAll ? 'all' : flags.fw,
     fromSource: !Boolean(cmdFlags['from-release']),
     fromRelease: Boolean(cmdFlags['from-release']),
     ref: typeof cmdFlags.ref === 'string' ? cmdFlags.ref : undefined,
@@ -174,8 +176,13 @@ export async function handleBoost(flags: GlobalFlags, cmdFlags: Record<string, s
   }
 
   if (agents.has('cursor')) {
-    const mdc = `---\ndescription: Framework7 ${flags.fw} UI rules and f7kit workflow\nglobs: ["**/*.html", "**/*.f7", "**/*.f7.html", "**/*.js", "**/*.ts"]\nalwaysApply: true\n---\n\n${passiveContent}`;
-    ops.push(writeGeneratedFile('.cursor/rules/framework7-js.mdc', mdc, writeOpts));
+    const mdcName = flags.fw === 'core' ? 'framework7-js.mdc' : `framework7-${flags.fw}.mdc`;
+    const globs =
+      flags.fw === 'svelte'
+        ? '["**/*.svelte", "**/*.js", "**/*.ts"]'
+        : '["**/*.html", "**/*.f7", "**/*.f7.html", "**/*.js", "**/*.ts"]';
+    const mdc = `---\ndescription: Framework7 ${flags.fw} UI rules and f7kit workflow\nglobs: ${globs}\nalwaysApply: true\n---\n\n${passiveContent}`;
+    ops.push(writeGeneratedFile(`.cursor/rules/${mdcName}`, mdc, writeOpts));
   }
 
   const db = openRegistryDb(regDir);
@@ -291,17 +298,20 @@ export async function handleDoctor(flags: GlobalFlags): Promise<ExitCode> {
       });
     }
 
-    const repoCatalog = path.join(getRepoRoot(), 'skills/framework7-js/references/catalog.md');
-    const regCatalog = path.join(regDir, 'core/catalog.md');
-    if (fs.existsSync(repoCatalog) && fs.existsSync(regCatalog)) {
-      const same = fs.readFileSync(repoCatalog, 'utf8') === fs.readFileSync(regCatalog, 'utf8');
-      checks.push({
-        name: 'repo_catalog_freshness',
-        ok: same,
-        detail: same
-          ? 'skills/framework7-js/references/catalog.md matches synced registry'
-          : 'Catalog drifted; run `f7kit export catalog --out skills/framework7-js/references/catalog.md`',
-      });
+    for (const fw of manifest?.frameworks ?? ['core']) {
+      const skillFolder = fw === 'core' ? 'framework7-js' : `framework7-${fw}`;
+      const repoCatalog = path.join(getRepoRoot(), 'skills', skillFolder, 'references/catalog.md');
+      const regCatalog = path.join(regDir, fw, 'catalog.md');
+      if (fs.existsSync(repoCatalog) && fs.existsSync(regCatalog)) {
+        const same = fs.readFileSync(repoCatalog, 'utf8') === fs.readFileSync(regCatalog, 'utf8');
+        checks.push({
+          name: `repo_catalog_freshness_${fw}`,
+          ok: same,
+          detail: same
+            ? `skills/${skillFolder}/references/catalog.md matches synced registry`
+            : `Catalog drifted; run \`f7kit export catalog --fw ${fw} --out skills/${skillFolder}/references/catalog.md\``,
+        });
+      }
     }
   }
 

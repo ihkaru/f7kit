@@ -249,7 +249,14 @@ export async function handleAdd(
     }
 
     const project = resolveProject(flags, cmdFlags);
-    const ext = project.style === 'f7.html' ? '.f7.html' : project.style === 'plain' ? '.html' : '.f7';
+    const ext =
+      project.style === 'svelte' || flags.fw === 'svelte'
+        ? '.svelte'
+        : project.style === 'f7.html'
+          ? '.f7.html'
+          : project.style === 'plain'
+            ? '.html'
+            : '.f7';
     const destRel =
       typeof cmdFlags.out === 'string'
         ? cmdFlags.out

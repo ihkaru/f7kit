@@ -6,6 +6,8 @@ import { COMMAND_SPECS } from '../cli/registry.ts';
 import { getAnnotationsForSlug } from '../core/annotations.ts';
 import { recommendComponents } from '../core/recommender.ts';
 import type { GlobalFlags } from '../core/types.ts';
+import { dirToComponentSlug } from '../adapters/core/crosswalk.ts';
+import { svelteSlugToCoreDir } from '../adapters/svelte/crosswalk.ts';
 import { requireRegistry } from './helpers.ts';
 
 export async function handleSearch(
@@ -99,6 +101,16 @@ export async function handleList(
         limit,
       });
       emitSuccess('list', flags, { target, total: items.length, items }, { f7Version });
+    } else if (target === 'wrappers') {
+      const items = db.listWrappers(flags.fw).map((w) => ({
+        name: w.name,
+        filename: w.filename,
+        component_slug: w.component_slug,
+        props_count: w.props.length,
+        snippets: w.snippets,
+        methods: w.methods,
+      }));
+      emitSuccess('list', flags, { target, total: items.length, items }, { f7Version });
     } else if (target === 'modules') {
       const items = db.listModules();
       emitSuccess('list', flags, { target, total: items.length, items }, { f7Version });
@@ -166,18 +178,26 @@ export async function handleGet(
     }
 
     const apiSlugs = [...new Set([slug, comp?.slug, comp?.dir_name, doc?.slug].filter(Boolean) as string[])];
-    const apis = section === 'all' || ['api', 'props', 'events', 'methods'].includes(section) ? db.getApis(apiSlugs) : [];
+    const cssSlugs = [
+      ...new Set([
+        ...apiSlugs,
+        ...(comp?.dir_name ? [dirToComponentSlug(comp.dir_name)] : []),
+        dirToComponentSlug(svelteSlugToCoreDir(slug)),
+      ]),
+    ];
+    const apis = section === 'all' || ['api', 'props', 'events', 'methods'].includes(section) ? db.getApis(apiSlugs, undefined, flags.fw) : [];
     const filteredApis =
       section === 'props'
-        ? apis.filter((a) => a.kind === 'parameter' || a.kind === 'app_param')
+        ? apis.filter((a) => a.kind === 'parameter' || a.kind === 'app_param' || a.kind === 'wrapper_prop')
         : section === 'events'
-          ? apis.filter((a) => a.kind === 'event' || a.kind === 'dom_event' || a.kind === 'app_event')
+          ? apis.filter((a) => a.kind === 'event' || a.kind === 'dom_event' || a.kind === 'app_event' || a.kind === 'wrapper_event')
           : section === 'methods'
-            ? apis.filter((a) => a.kind === 'instance_method' || a.kind === 'app_method')
+            ? apis.filter((a) => a.kind === 'instance_method' || a.kind === 'app_method' || a.kind === 'wrapper_method')
             : apis;
 
-    const cssVars = section === 'all' || section === 'css-vars' ? db.getCssVars(apiSlugs) : [];
+    const cssVars = section === 'all' || section === 'css-vars' ? db.getCssVars(cssSlugs) : [];
     const demos = section === 'all' || section === 'demo' ? db.listDemos(flags.fw, comp?.slug || slug, 20) : [];
+    const wrappers = flags.fw === 'svelte' ? db.listWrappers('svelte', comp?.slug || slug) : [];
     const annotations = withAnnotations ? getAnnotationsForSlug(flags.cwd, comp?.slug || slug) : [];
 
     const payload: Record<string, unknown> = {
@@ -185,6 +205,7 @@ export async function handleGet(
       component: comp,
     };
     if (section === 'all' || section === 'docs') payload.doc = doc;
+    if (wrappers.length > 0 && (section === 'all' || section === 'props' || section === 'api')) payload.wrappers = wrappers;
     if (section === 'all' || ['api', 'props', 'events', 'methods'].includes(section)) payload.apis = filteredApis;
     if (section === 'all' || section === 'css-vars') payload.css_vars = cssVars;
     if (section === 'all' || section === 'demo') payload.demos = demos.map((d) => ({ slug: d.slug, title: d.title, origin: d.origin, filename: d.filename }));
@@ -252,7 +273,7 @@ export async function handleApi(
   try {
     const kind = typeof cmdFlags.kind === 'string' ? cmdFlags.kind : undefined;
     const limit = typeof cmdFlags.limit === 'number' ? cmdFlags.limit : 25;
-    const matches = db.lookupApiSymbol(symbol, kind, limit);
+    const matches = db.lookupApiSymbol(symbol, kind, limit, flags.fw);
     if (matches.length === 0) {
       throw new F7KitError(ExitCode.NOT_FOUND, 'API_SYMBOL_NOT_FOUND', `No API symbol matching '${symbol}'.`);
     }
@@ -275,7 +296,15 @@ export async function handleVars(
   const { db, f7Version } = requireRegistry(flags);
   try {
     const foundComp = db.getComponent(comp, flags.fw);
-    const slugs = [...new Set([comp, foundComp?.slug, foundComp?.dir_name].filter(Boolean) as string[])];
+    const slugs = [
+      ...new Set([
+        comp,
+        foundComp?.slug,
+        foundComp?.dir_name,
+        ...(foundComp?.dir_name ? [dirToComponentSlug(foundComp.dir_name)] : []),
+        dirToComponentSlug(svelteSlugToCoreDir(comp)),
+      ].filter(Boolean) as string[]),
+    ];
     const theme = typeof cmdFlags.theme === 'string' ? cmdFlags.theme : 'all';
     const filter = typeof cmdFlags.filter === 'string' ? cmdFlags.filter : undefined;
     const vars = db.getCssVars(slugs, theme, filter);

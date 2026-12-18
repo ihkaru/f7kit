@@ -17,7 +17,9 @@ export const UPSTREAM_REPOS: UpstreamRepoSpec[] = [
     defaultRef: 'HEAD',
     sparsePaths: [
       'src/core',
+      'src/svelte',
       'kitchen-sink/core',
+      'kitchen-sink/svelte',
       'scripts/build-config.js',
       'package.json',
       'CHANGELOG.md',

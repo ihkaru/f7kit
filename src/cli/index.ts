@@ -1,8 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { emitError, emitSuccess } from '../cli/envelope.ts';
 import { ExitCode, F7KitError } from '../cli/exit-codes.ts';
 import { parseArgv } from '../cli/parser.ts';
 import { renderHelp } from '../cli/registry.ts';
+import { loadProjectConfig } from '../core/config.ts';
 import { getPackageVersion } from '../core/paths.ts';
+import type { FrameworkId } from '../core/types.ts';
 import {
   handleAbout,
   handleBoost,
@@ -31,11 +35,27 @@ import {
 } from '../commands/governance.ts';
 import { handleAdd, handleMake } from '../commands/make.ts';
 
+function autoDetectFramework(cwd: string): FrameworkId {
+  const cfg = loadProjectConfig(cwd);
+  if (cfg?.config?.fw) return cfg.config.fw;
+  const pkgPath = path.join(path.resolve(cwd), 'package.json');
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+      if (deps['framework7-svelte']) return 'svelte';
+    } catch {
+      // ignore invalid package.json
+    }
+  }
+  return 'core';
+}
+
 export async function runCli(argv: string[]): Promise<ExitCode> {
   let command = 'unknown';
   let globalFlags = {
     json: argv.includes('--json'),
-    fw: 'core' as const,
+    fw: 'core' as FrameworkId,
     cwd: process.cwd(),
     nonInteractive: false,
     noColor: Boolean(process.env.NO_COLOR),
@@ -48,7 +68,10 @@ export async function runCli(argv: string[]): Promise<ExitCode> {
   try {
     const parsed = parseArgv(argv);
     command = parsed.command;
-    globalFlags = { ...parsed.globalFlags, fw: parsed.globalFlags.fw as 'core' };
+    if (!parsed.globalFlags.rawFw && command !== 'sync' && command !== 'update') {
+      parsed.globalFlags.fw = autoDetectFramework(parsed.globalFlags.cwd);
+    }
+    globalFlags = { ...parsed.globalFlags };
 
     if (command === 'version' || globalFlags.version) {
       if (globalFlags.json) {

@@ -12,8 +12,25 @@ import type {
   IconRecord,
   Manifest,
   ModuleRecord,
+  WrapperRecord,
 } from './types.ts';
 import { expandQueryAliases } from './aliases.ts';
+
+export interface FrameworkBundle {
+  fw: FrameworkId;
+  components: ComponentRecord[];
+  docs: DocRecord[];
+  apis: ApiRecord[];
+  demos: DemoRecord[];
+  wrappers?: WrapperRecord[];
+}
+
+export interface SharedBundle {
+  modules: ModuleRecord[];
+  cssVars: CssVarRecord[];
+  icons: IconRecord[];
+  aliases: AliasEntry[];
+}
 
 export interface RegistryBundle {
   manifest: Manifest;
@@ -26,6 +43,7 @@ export interface RegistryBundle {
   demos: DemoRecord[];
   icons: IconRecord[];
   aliases: AliasEntry[];
+  wrappers?: WrapperRecord[];
 }
 
 export interface SearchHit {
@@ -107,6 +125,7 @@ export class F7Database {
 
       CREATE TABLE IF NOT EXISTS apis (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fw TEXT NOT NULL DEFAULT 'core',
         component_slug TEXT NOT NULL,
         kind TEXT NOT NULL,
         name TEXT NOT NULL,
@@ -118,7 +137,25 @@ export class F7Database {
       );
 
       CREATE INDEX IF NOT EXISTS idx_apis_comp ON apis(component_slug);
+      CREATE INDEX IF NOT EXISTS idx_apis_fw_comp ON apis(fw, component_slug);
       CREATE INDEX IF NOT EXISTS idx_apis_name ON apis(name);
+
+      CREATE TABLE IF NOT EXISTS wrappers (
+        fw TEXT NOT NULL,
+        name TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        component_slug TEXT NOT NULL,
+        props_json TEXT NOT NULL,
+        snippets_json TEXT NOT NULL,
+        bindables_json TEXT NOT NULL,
+        methods_json TEXT NOT NULL,
+        events_json TEXT NOT NULL,
+        source_path TEXT NOT NULL,
+        source_hash TEXT NOT NULL,
+        PRIMARY KEY (fw, name)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_wrappers_comp ON wrappers(fw, component_slug);
 
       CREATE TABLE IF NOT EXISTS css_vars (
         component_slug TEXT NOT NULL,
@@ -175,46 +212,113 @@ export class F7Database {
   }
 
   rebuildFromBundle(bundle: RegistryBundle): void {
+    this.upsertFrameworkBundle(
+      bundle.manifest,
+      {
+        fw: bundle.fw,
+        components: bundle.components,
+        docs: bundle.docs,
+        apis: bundle.apis,
+        demos: bundle.demos,
+        wrappers: bundle.wrappers,
+      },
+      {
+        modules: bundle.modules,
+        cssVars: bundle.cssVars,
+        icons: bundle.icons,
+        aliases: bundle.aliases,
+      },
+    );
+  }
+
+  upsertFrameworkBundle(manifest: Manifest, fwBundle: FrameworkBundle, shared?: SharedBundle): void {
+    const fw = fwBundle.fw;
     const tx = this.db.transaction(() => {
-      this.db.exec(`
-        DELETE FROM meta;
-        DELETE FROM components;
-        DELETE FROM modules;
-        DELETE FROM docs;
-        DELETE FROM apis;
-        DELETE FROM css_vars;
-        DELETE FROM demos;
-        DELETE FROM icons;
-        DELETE FROM aliases;
-        DELETE FROM fts_index;
-      `);
-
+      this.db.exec('DELETE FROM meta;');
       const insertMeta = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
-      insertMeta.run('schema_version', String(bundle.manifest.schema_version));
-      insertMeta.run('f7_version', bundle.manifest.f7_version);
-      insertMeta.run('built_at', bundle.manifest.built_at);
-      insertMeta.run('manifest_json', JSON.stringify(bundle.manifest));
-
-      const aliasMapByTarget = new Map<string, string[]>();
-      const insertAlias = this.db.prepare('INSERT INTO aliases (alias, targets_json, note) VALUES (?, ?, ?)');
-      for (const a of bundle.aliases) {
-        insertAlias.run(a.alias, JSON.stringify(a.targets), a.note);
-        for (const t of a.targets) {
-          const arr = aliasMapByTarget.get(t) ?? [];
-          arr.push(a.alias);
-          aliasMapByTarget.set(t, arr);
-        }
-      }
+      insertMeta.run('schema_version', String(manifest.schema_version));
+      insertMeta.run('f7_version', manifest.f7_version);
+      insertMeta.run('built_at', manifest.built_at);
+      insertMeta.run('manifest_json', JSON.stringify(manifest));
 
       const insertFts = this.db.prepare(
         'INSERT INTO fts_index (kind, fw, slug, title, aliases, keywords, body) VALUES (?, ?, ?, ?, ?, ?, ?)',
       );
 
+      if (shared) {
+        this.db.exec(`
+          DELETE FROM modules;
+          DELETE FROM css_vars;
+          DELETE FROM icons;
+          DELETE FROM aliases;
+          DELETE FROM fts_index WHERE kind IN ('module', 'css-var', 'icon');
+        `);
+
+        const insertAlias = this.db.prepare('INSERT INTO aliases (alias, targets_json, note) VALUES (?, ?, ?)');
+        for (const a of shared.aliases) {
+          insertAlias.run(a.alias, JSON.stringify(a.targets), a.note);
+        }
+
+        const insertMod = this.db.prepare(`
+          INSERT INTO modules (name, summary, has_dts, exports_json, source_path, source_hash)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `);
+        for (const m of shared.modules) {
+          insertMod.run(m.name, m.summary, m.has_dts ? 1 : 0, JSON.stringify(m.exports), m.source_path, m.source_hash);
+          insertFts.run('module', 'all', m.name, m.name, '', m.exports.join(' '), m.summary);
+        }
+
+        const insertVar = this.db.prepare(`
+          INSERT OR REPLACE INTO css_vars (component_slug, theme, name, value)
+          VALUES (?, ?, ?, ?)
+        `);
+        for (const v of shared.cssVars) {
+          insertVar.run(v.component_slug, v.theme, v.name, v.value);
+        }
+        const varsByComp = new Map<string, string[]>();
+        for (const v of shared.cssVars) {
+          const list = varsByComp.get(v.component_slug) ?? [];
+          list.push(v.name);
+          varsByComp.set(v.component_slug, list);
+        }
+        for (const [comp, names] of varsByComp) {
+          insertFts.run('css-var', 'all', comp, `${comp} CSS variables`, '', names.join(' '), names.join(' '));
+        }
+
+        const insertIcon = this.db.prepare('INSERT INTO icons (name, icon_set, tokens, source_path) VALUES (?, ?, ?, ?)');
+        for (const ic of shared.icons) {
+          insertIcon.run(ic.name, ic.icon_set, ic.tokens, ic.source_path);
+          insertFts.run('icon', 'all', ic.name, ic.name, '', ic.tokens, ic.icon_set);
+        }
+      }
+
+      // Build alias map from current aliases table
+      const aliasMapByTarget = new Map<string, string[]>();
+      const aliasRows = this.db.query('SELECT alias, targets_json FROM aliases').all() as {
+        alias: string;
+        targets_json: string;
+      }[];
+      for (const row of aliasRows) {
+        for (const t of JSON.parse(row.targets_json) as string[]) {
+          const arr = aliasMapByTarget.get(t) ?? [];
+          arr.push(row.alias);
+          aliasMapByTarget.set(t, arr);
+        }
+      }
+
+      // Clear only this framework's rows
+      this.db.prepare('DELETE FROM components WHERE fw = ?').run(fw);
+      this.db.prepare('DELETE FROM docs WHERE fw = ?').run(fw);
+      this.db.prepare('DELETE FROM apis WHERE fw = ?').run(fw);
+      this.db.prepare('DELETE FROM demos WHERE fw = ?').run(fw);
+      this.db.prepare('DELETE FROM wrappers WHERE fw = ?').run(fw);
+      this.db.prepare("DELETE FROM fts_index WHERE fw = ? AND kind IN ('component', 'doc', 'api', 'demo', 'wrapper')").run(fw);
+
       const insertComp = this.db.prepare(`
         INSERT INTO components (fw, slug, name, dir_name, doc_slug, kind, category, summary, has_js, import_name, css_var_count, demo_count, related_json, source_path, source_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const c of bundle.components) {
+      for (const c of fwBundle.components) {
         insertComp.run(
           c.fw,
           c.slug,
@@ -247,20 +351,11 @@ export class F7Database {
         );
       }
 
-      const insertMod = this.db.prepare(`
-        INSERT INTO modules (name, summary, has_dts, exports_json, source_path, source_hash)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      for (const m of bundle.modules) {
-        insertMod.run(m.name, m.summary, m.has_dts ? 1 : 0, JSON.stringify(m.exports), m.source_path, m.source_hash);
-        insertFts.run('module', bundle.fw, m.name, m.name, '', m.exports.join(' '), m.summary);
-      }
-
       const insertDoc = this.db.prepare(`
         INSERT INTO docs (fw, slug, title, category, menu_order, summary, markdown, sections_json, props_tables_json, code_blocks_json, source_path, source_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const d of bundle.docs) {
+      for (const d of fwBundle.docs) {
         insertDoc.run(
           d.fw,
           d.slug,
@@ -288,14 +383,15 @@ export class F7Database {
       }
 
       const insertApi = this.db.prepare(`
-        INSERT INTO apis (component_slug, kind, name, signature, type, default_value, description, owner)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO apis (fw, component_slug, kind, name, signature, type, default_value, description, owner)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const a of bundle.apis) {
-        insertApi.run(a.component_slug, a.kind, a.name, a.signature, a.type, a.default_value, a.description, a.owner);
+      for (const a of fwBundle.apis) {
+        const apiFw = a.fw ?? fw;
+        insertApi.run(apiFw, a.component_slug, a.kind, a.name, a.signature, a.type, a.default_value, a.description, a.owner);
         insertFts.run(
           'api',
-          bundle.fw,
+          apiFw,
           `${a.component_slug}.${a.name}`,
           `${a.component_slug}.${a.name}`,
           '',
@@ -304,29 +400,11 @@ export class F7Database {
         );
       }
 
-      const insertVar = this.db.prepare(`
-        INSERT OR REPLACE INTO css_vars (component_slug, theme, name, value)
-        VALUES (?, ?, ?, ?)
-      `);
-      for (const v of bundle.cssVars) {
-        insertVar.run(v.component_slug, v.theme, v.name, v.value);
-      }
-      // Index css vars per component into FTS so searching "--f7-navbar" works quickly
-      const varsByComp = new Map<string, string[]>();
-      for (const v of bundle.cssVars) {
-        const list = varsByComp.get(v.component_slug) ?? [];
-        list.push(v.name);
-        varsByComp.set(v.component_slug, list);
-      }
-      for (const [comp, names] of varsByComp) {
-        insertFts.run('css-var', bundle.fw, comp, `${comp} CSS variables`, '', names.join(' '), names.join(' '));
-      }
-
       const insertDemo = this.db.prepare(`
         INSERT INTO demos (fw, slug, title, component_slug, origin, filename, route_path, source, f7_modules_json, icons_json, classes_json, variants_json, source_path, source_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const dm of bundle.demos) {
+      for (const dm of fwBundle.demos) {
         insertDemo.run(
           dm.fw,
           dm.slug,
@@ -355,10 +433,33 @@ export class F7Database {
         );
       }
 
-      const insertIcon = this.db.prepare('INSERT INTO icons (name, icon_set, tokens, source_path) VALUES (?, ?, ?, ?)');
-      for (const ic of bundle.icons) {
-        insertIcon.run(ic.name, ic.icon_set, ic.tokens, ic.source_path);
-        insertFts.run('icon', 'all', ic.name, ic.name, '', ic.tokens, ic.icon_set);
+      const insertWrapper = this.db.prepare(`
+        INSERT INTO wrappers (fw, name, filename, component_slug, props_json, snippets_json, bindables_json, methods_json, events_json, source_path, source_hash)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const w of fwBundle.wrappers ?? []) {
+        insertWrapper.run(
+          w.fw,
+          w.name,
+          w.filename,
+          w.component_slug,
+          JSON.stringify(w.props),
+          JSON.stringify(w.snippets),
+          JSON.stringify(w.bindables),
+          JSON.stringify(w.methods),
+          JSON.stringify(w.events),
+          w.source_path,
+          w.source_hash,
+        );
+        insertFts.run(
+          'wrapper',
+          w.fw,
+          w.component_slug,
+          w.name,
+          (aliasMapByTarget.get(w.component_slug) ?? []).join(' '),
+          `${w.name} ${w.filename} ${w.snippets.join(' ')} ${w.props.map((p) => p.name).join(' ')}`,
+          `Svelte 5 component ${w.name} (${w.component_slug}) props: ${w.props.map((p) => p.name).join(', ')}`,
+        );
       }
     });
 
@@ -566,24 +667,27 @@ export class F7Database {
     return row ? mapDemoRow(row) : null;
   }
 
-  getApis(componentSlugs: string[], kind?: string): ApiRecord[] {
+  getApis(componentSlugs: string[], kind?: string, fw: FrameworkId = 'core'): ApiRecord[] {
     if (componentSlugs.length === 0) return [];
     const placeholders = componentSlugs.map(() => '?').join(',');
     const params: string[] = [...componentSlugs];
-    let sql = `SELECT * FROM apis WHERE component_slug IN (${placeholders})`;
+    let sql = `SELECT * FROM apis WHERE component_slug IN (${placeholders}) AND (fw = ? OR fw = 'core')`;
+    params.push(fw);
     if (kind) {
       sql += ' AND kind = ?';
       params.push(kind);
     }
-    sql += ' ORDER BY id ASC';
+    sql += ` ORDER BY CASE WHEN fw = ? THEN 0 ELSE 1 END, id ASC`;
+    params.push(fw);
     const rows = this.db.query(sql).all(...params) as Record<string, unknown>[];
     return rows.map(mapApiRow);
   }
 
-  lookupApiSymbol(symbol: string, kind?: string, limit = 25): ApiRecord[] {
+  lookupApiSymbol(symbol: string, kind?: string, limit = 25, fw: FrameworkId = 'core'): ApiRecord[] {
     const dotIdx = symbol.indexOf('.');
     const params: (string | number)[] = [];
-    let sql = 'SELECT * FROM apis WHERE ';
+    let sql = `SELECT * FROM apis WHERE (fw = ? OR fw = 'core') AND `;
+    params.push(fw);
     if (dotIdx > 0) {
       const comp = symbol.slice(0, dotIdx);
       const name = symbol.slice(dotIdx + 1);
@@ -597,11 +701,31 @@ export class F7Database {
       sql += ' AND kind = ?';
       params.push(kind);
     }
-    sql += ' ORDER BY CASE WHEN LOWER(name) = LOWER(?) THEN 0 WHEN LOWER(name) = LOWER(?) THEN 1 ELSE 2 END, id ASC LIMIT ?';
-    params.push(symbol, dotIdx > 0 ? symbol.slice(dotIdx + 1) : symbol, limit);
+    sql += ' ORDER BY CASE WHEN fw = ? THEN 0 ELSE 1 END, CASE WHEN LOWER(name) = LOWER(?) THEN 0 WHEN LOWER(name) = LOWER(?) THEN 1 ELSE 2 END, id ASC LIMIT ?';
+    params.push(fw, symbol, dotIdx > 0 ? symbol.slice(dotIdx + 1) : symbol, limit);
 
     const rows = this.db.query(sql).all(...params) as Record<string, unknown>[];
     return rows.map(mapApiRow);
+  }
+
+  listWrappers(fw: FrameworkId = 'svelte', componentSlug?: string): WrapperRecord[] {
+    const conds = ['fw = ?'];
+    const params: string[] = [fw];
+    if (componentSlug) {
+      conds.push('component_slug = ?');
+      params.push(componentSlug);
+    }
+    const rows = this.db
+      .query(`SELECT * FROM wrappers WHERE ${conds.join(' AND ')} ORDER BY name ASC`)
+      .all(...params) as Record<string, unknown>[];
+    return rows.map(mapWrapperRow);
+  }
+
+  getWrapper(fw: FrameworkId, name: string): WrapperRecord | null {
+    const row = this.db
+      .query('SELECT * FROM wrappers WHERE fw = ? AND LOWER(name) = LOWER(?) LIMIT 1')
+      .get(fw, name) as Record<string, unknown> | null;
+    return row ? mapWrapperRow(row) : null;
   }
 
   getCssVars(componentSlugs: string[], theme?: string, filter?: string): CssVarRecord[] {
@@ -711,6 +835,7 @@ function mapDemoRow(r: Record<string, unknown>): DemoRecord {
 function mapApiRow(r: Record<string, unknown>): ApiRecord {
   return {
     id: Number(r.id),
+    fw: (r.fw as FrameworkId) || 'core',
     component_slug: String(r.component_slug),
     kind: r.kind as ApiRecord['kind'],
     name: String(r.name),
@@ -719,6 +844,22 @@ function mapApiRow(r: Record<string, unknown>): ApiRecord {
     default_value: r.default_value ? String(r.default_value) : null,
     description: String(r.description),
     owner: String(r.owner),
+  };
+}
+
+function mapWrapperRow(r: Record<string, unknown>): WrapperRecord {
+  return {
+    fw: r.fw as FrameworkId,
+    name: String(r.name),
+    filename: String(r.filename),
+    component_slug: String(r.component_slug),
+    props: JSON.parse(String(r.props_json || '[]')),
+    snippets: JSON.parse(String(r.snippets_json || '[]')),
+    bindables: JSON.parse(String(r.bindables_json || '[]')),
+    methods: JSON.parse(String(r.methods_json || '[]')),
+    events: JSON.parse(String(r.events_json || '[]')),
+    source_path: String(r.source_path),
+    source_hash: String(r.source_hash),
   };
 }
 

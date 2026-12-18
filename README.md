@@ -36,20 +36,21 @@ cd f7kit
 
 ```bash
 npx skills add ihkaru/f7kit --skill framework7-js
+npx skills add ihkaru/f7kit --skill framework7-svelte
 ```
 
 ## Quickstart
 
 ```bash
-# 1. Sync upstream Framework7 v9 (Core / Vanilla JS)
-f7kit sync --from-source --fw core --json
+# 1. Sync upstream Framework7 v9 (Core JS + Svelte 5)
+f7kit sync --from-source --fw all --json
 
-# 2. Initialize & Boost your Framework7 project
+# 2. Initialize & Boost your Framework7 project (auto-detects core vs svelte)
 cd /path/to/your-f7-app
 f7kit init --json
 f7kit boost --agent agy --json
 
-# 3. Discover & Scaffold
+# 3. Discover & Scaffold (Vanilla JS or Svelte 5)
 f7kit recommend "mobile bottom filter sheet" --json
 f7kit demo sheet-modal --json
 f7kit make:sheet product-filter --variant swipe --json
@@ -66,8 +67,8 @@ f7kit diff v9.3.0 v9.4.0 --json
 
 ## Multi-Framework Roadmap
 
-- **Phase 1 (Current):** `core` (Vanilla JS — `.f7` Router Components & plain HTML/JS; aliases: `js`, `vanilla`)
-- **Phase 5a:** `svelte` (Svelte 5 runes & snippets + 107 Kitchen Sink pages)
+- **Phase 1 (Implemented):** `core` (Vanilla JS — `.f7` Router Components & plain HTML/JS; aliases: `js`, `vanilla`)
+- **Phase 5a (Implemented):** `svelte` (Svelte 5 runes & snippets + 92 `framework7-svelte` wrappers + 107 Kitchen Sink pages)
 - **Phase 5b:** `vue` (Vue 3 SFC)
 - **Phase 5c:** `react` (React JSX/TSX)
 

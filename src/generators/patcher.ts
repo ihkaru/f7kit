@@ -56,7 +56,10 @@ export function patchRoutesJs(
   const exists = fs.existsSync(absPath);
 
   const normalizedRoute = entry.routePath.startsWith('/') ? entry.routePath : `/${entry.routePath}`;
-  const isF7Import = entry.componentRelPath.endsWith('.f7') || entry.componentRelPath.endsWith('.f7.html');
+  const isF7Import =
+    entry.componentRelPath.endsWith('.f7') ||
+    entry.componentRelPath.endsWith('.f7.html') ||
+    entry.componentRelPath.endsWith('.svelte');
 
   let before = exists ? fs.readFileSync(absPath, 'utf8') : '';
   if (!exists) {

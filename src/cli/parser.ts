@@ -34,14 +34,15 @@ function closestMatches(input: string, candidates: string[], maxDist = 3): strin
     .map((x) => x.c);
 }
 
-export function normalizeFramework(raw?: string): FrameworkId {
+export function normalizeFramework(raw?: string, allowAll = false): FrameworkId {
   if (!raw || raw === 'core' || raw === 'js' || raw === 'vanilla') return 'core';
   if (raw === 'svelte' || raw === 'vue' || raw === 'react') return raw;
+  if (allowAll && raw === 'all') return 'core';
   throw new F7KitError(
     ExitCode.USAGE_OR_VALIDATION_ERROR,
     'INVALID_FRAMEWORK',
     `Unsupported --fw value '${raw}'.`,
-    { allowed: ['core', 'js', 'vanilla', 'svelte', 'vue', 'react'] },
+    { allowed: ['core', 'js', 'vanilla', 'svelte', 'vue', 'react', ...(allowAll ? ['all'] : [])] },
   );
 }
 
@@ -214,7 +215,19 @@ export function parseArgv(argv: string[]): ParsedArgs {
         break;
       case 'fw':
         globalFlags.rawFw = String(rawVal);
-        globalFlags.fw = normalizeFramework(String(rawVal));
+        if (String(rawVal) === 'all') {
+          if (command !== 'sync' && command !== 'update') {
+            throw new F7KitError(
+              ExitCode.USAGE_OR_VALIDATION_ERROR,
+              'INVALID_FRAMEWORK',
+              `'--fw all' is only supported on 'sync' and 'update'.`,
+            );
+          }
+          (globalFlags as GlobalFlags & { fwAll?: boolean }).fwAll = true;
+          globalFlags.fw = 'core';
+        } else {
+          globalFlags.fw = normalizeFramework(String(rawVal));
+        }
         break;
       case 'ver':
         globalFlags.ver = String(rawVal);

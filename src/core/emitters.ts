@@ -1,4 +1,4 @@
-import type { ComponentRecord, DemoRecord, DocRecord, ModuleRecord } from './types.ts';
+import type { ComponentRecord, DemoRecord, DocRecord, ModuleRecord, WrapperRecord } from './types.ts';
 
 export interface EmitterInput {
   f7Version: string;
@@ -7,6 +7,7 @@ export interface EmitterInput {
   modules: ModuleRecord[];
   docs: DocRecord[];
   demos: DemoRecord[];
+  wrappers?: WrapperRecord[];
 }
 
 export function buildPassiveIndex(input: EmitterInput, maxBytes = 8192): string {
@@ -16,12 +17,21 @@ export function buildPassiveIndex(input: EmitterInput, maxBytes = 8192): string 
   const coreBuiltin = input.components.filter((c) => c.kind === 'core-builtin' || c.kind === 'internal-base').map((c) => c.slug).sort();
   const modules = input.modules.map((m) => m.name).sort();
 
-  const header = [
-    `[Framework7 v${input.f7Version} (${input.fw}) Passive Index]`,
-    `RULE: NEVER hand-roll UI primitives (<dialog>, raw <button>, raw <table>, raw <input>, custom modals/tabs/drawers). ALWAYS use built-in Framework7 components & Kitchen Sink patterns.`,
-    `WORKFLOW: f7kit recommend "<ui need>" --json -> f7kit demo <slug> --json -> f7kit make:<type> / f7kit add <slug> -> f7kit audit --staged --json`,
-    `CLI: search <q> | get <slug> | demo <slug> | api <sym> | vars <comp> | icons --verify <names> | make:page|component|sheet|popup|dialog|actions|popover|form|list|store|route|crud | add <demo>`,
-  ];
+  const isSvelte = input.fw === 'svelte';
+  const header = isSvelte
+    ? [
+        `[Framework7 v${input.f7Version} (svelte - Svelte 5) Passive Index]`,
+        `RULE: NEVER hand-roll UI primitives (<dialog>, raw <button>, raw <table>, raw <input>, custom modals/tabs/drawers). ALWAYS use built-in framework7-svelte components & Svelte Kitchen Sink patterns.`,
+        `SVELTE5_ONLY: Use $state, $derived, $props(), $bindable(), {#snippet name()}...{/snippet}, onClick/onChange/onSubmit. FORBIDDEN: export let, slot="...", on:click.`,
+        `WORKFLOW: f7kit recommend "<ui need>" --fw svelte --json -> f7kit demo <slug> --fw svelte --json -> f7kit make:<type> --fw svelte / f7kit add <slug> --fw svelte -> f7kit audit --staged --json`,
+        `CLI: search <q> | get <slug> | list wrappers | demo <slug> | api <Comp.prop> | vars <comp> | icons --verify <names> | make:page|component|sheet|popup|dialog|actions|popover|form|list|store|route|crud | add <demo>`,
+      ]
+    : [
+        `[Framework7 v${input.f7Version} (${input.fw}) Passive Index]`,
+        `RULE: NEVER hand-roll UI primitives (<dialog>, raw <button>, raw <table>, raw <input>, custom modals/tabs/drawers). ALWAYS use built-in Framework7 components & Kitchen Sink patterns.`,
+        `WORKFLOW: f7kit recommend "<ui need>" --json -> f7kit demo <slug> --json -> f7kit make:<type> / f7kit add <slug> -> f7kit audit --staged --json`,
+        `CLI: search <q> | get <slug> | demo <slug> | api <sym> | vars <comp> | icons --verify <names> | make:page|component|sheet|popup|dialog|actions|popover|form|list|store|route|crud | add <demo>`,
+      ];
 
   const categories = new Map<string, string[]>();
   for (const c of input.components) {
@@ -31,13 +41,18 @@ export function buildPassiveIndex(input: EmitterInput, maxBytes = 8192): string 
     categories.set(cat, arr);
   }
 
+  const lintLine = isSvelte
+    ? `LINT_INVARIANTS: Svelte 5 runes/snippets only | valid framework7-svelte imports | f7:icon verified via f7kit icons | f7.*.create() requires onDestroy(() => .destroy())`
+    : `LINT_INVARIANTS: .page>.page-content | .navbar>.navbar-inner | .list>ul>li | f7:icon verified via f7kit icons | modal.create() requires .destroy() on $on('pageBeforeRemove', ...)`;
+
   const detailedBody = [
     `CORE_BUILTIN(${coreBuiltin.length}): ${coreBuiltin.join(', ')}`,
     `OPTIONAL_JS(${optionalJs.length}, need Framework7.use in lite): ${optionalJs.join(', ')}`,
     `CSS_AND_PATTERNS(${cssOnly.length}): ${cssOnly.join(', ')}`,
+    ...(isSvelte && input.wrappers ? [`WRAPPERS(${input.wrappers.length}): see \`f7kit list wrappers --fw svelte\``] : []),
     `MODULES(${modules.length}): ${modules.join(', ')}`,
     `ALIASES: bottom-sheet->sheet-modal | drawer->panel | modal->popup,dialog,sheet-modal | dropdown->smart-select,popover,picker | snackbar->toast | spinner->preloader,skeleton | switch->toggle | slider->range-slider,swiper | fab->floating-action-button | datepicker->calendar | table->data-table | chat->messages,messagebar`,
-    `LINT_INVARIANTS: .page>.page-content | .navbar>.navbar-inner | .list>ul>li | f7:icon verified via f7kit icons | modal.create() requires .destroy() on $on('pageBeforeRemove', ...)`,
+    lintLine,
   ];
 
   const full = [...header, ...detailedBody].join('\n');
@@ -96,6 +111,21 @@ export function buildCatalogMarkdown(input: EmitterInput): string {
   lines.push('', '## Core Modules', '');
   for (const m of [...input.modules].sort((a, b) => a.name.localeCompare(b.name))) {
     lines.push(`- \`${m.name}\`${m.exports.length ? ` (exports: ${m.exports.map((e) => `\`${e}\``).join(', ')})` : ''}`);
+  }
+
+  if (input.wrappers && input.wrappers.length > 0) {
+    lines.push(
+      '',
+      `## Exported ${input.fw.toUpperCase()} Wrapper Components (${input.wrappers.length})`,
+      '',
+      '| Export Name | File | Parent Slug | Props | Snippets |',
+      '| :--- | :--- | :--- | ---: | :--- |',
+    );
+    for (const w of input.wrappers) {
+      lines.push(
+        `| \`${w.name}\` | \`${w.filename}\` | \`${w.component_slug}\` | ${w.props.length} | ${w.snippets.map((s) => `\`#${s}\``).join(', ') || '—'} |`,
+      );
+    }
   }
 
   const generalDemos = demosByComp.get('general') ?? [];

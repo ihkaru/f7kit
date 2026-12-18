@@ -8,7 +8,11 @@ export type ApiKind =
   | 'instance_property'
   | 'app_param'
   | 'app_method'
-  | 'app_event';
+  | 'app_event'
+  | 'wrapper_prop'
+  | 'wrapper_snippet'
+  | 'wrapper_method'
+  | 'wrapper_event';
 
 export interface NextAction {
   command: string;
@@ -74,8 +78,29 @@ export interface DocRecord {
   source_hash: string;
 }
 
+export interface WrapperProp {
+  name: string;
+  default_value: string | null;
+  bindable: boolean;
+}
+
+export interface WrapperRecord {
+  fw: FrameworkId;
+  name: string;
+  filename: string;
+  component_slug: string;
+  props: WrapperProp[];
+  snippets: string[];
+  bindables: string[];
+  methods: string[];
+  events: string[];
+  source_path: string;
+  source_hash: string;
+}
+
 export interface ApiRecord {
   id?: number;
+  fw?: FrameworkId;
   component_slug: string;
   kind: ApiKind;
   name: string;
@@ -154,6 +179,10 @@ export interface QualityGateReport {
     unlinked_components: string[];
     unmapped_component_docs: string[];
     leaked_mixins: string[];
+    wrappers_total?: number;
+    wrappers_indexed?: number;
+    wrappers_missing?: string[];
+    wrapper_props_total?: number;
   };
 }
 
@@ -166,6 +195,7 @@ export interface Manifest {
   frameworks: FrameworkId[];
   upstream_shas: Record<string, string>;
   coverage: QualityGateReport['coverage'];
+  coverage_by_fw?: Partial<Record<FrameworkId, QualityGateReport['coverage']>>;
   quality_gate: {
     passed: boolean;
     errors: string[];
@@ -178,7 +208,7 @@ export interface ProjectConfig {
   f7_version: string | null;
   bundle_mode: 'bundle' | 'lite' | 'unknown';
   bundler: 'vite' | 'webpack' | 'none' | 'unknown';
-  style: 'f7' | 'f7.html' | 'plain';
+  style: 'f7' | 'f7.html' | 'plain' | 'svelte';
   paths: {
     srcDir: string;
     pagesDir: string;

@@ -8,7 +8,7 @@
     "f7_version": { "type": ["string", "null"] },
     "bundle_mode": { "type": "string", "enum": ["bundle", "lite", "unknown"] },
     "bundler": { "type": "string", "enum": ["vite", "webpack", "none", "unknown"] },
-    "style": { "type": "string", "enum": ["f7", "f7.html", "plain"] },
+    "style": { "type": "string", "enum": ["f7", "f7.html", "plain", "svelte"] },
     "paths": {
       "type": "object",
       "properties": {

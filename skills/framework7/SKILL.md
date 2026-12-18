@@ -18,11 +18,12 @@ Use `f7kit` as the single source of truth for Framework7 documentation, Kitchen 
    ```
 2. If `registry_synced` is `false`, sync the local SQLite FTS5 registry first:
    ```bash
-   f7kit sync --from-source --fw core --json
+   f7kit sync --from-source --fw all --json
    ```
 3. Delegate to the matching framework skill:
    - **Vanilla JS / Core (`core`)**: follow `framework7-js` (`skills/framework7-js/SKILL.md`).
-   - **Svelte / Vue / React**: scheduled for Fase 5 adapters (use `--fw core` for shared Core APIs/CSS vars/icons).
+   - **Svelte 5 (`svelte`)**: follow `framework7-svelte` (`skills/framework7-svelte/SKILL.md`).
+   - **Vue / React**: scheduled for Fase 5b/5c adapters (use `--fw core` for shared Core APIs/CSS vars/icons).
 4. Before finalizing any UI change, run the deterministic audit gate:
    ```bash
    f7kit audit --staged --json

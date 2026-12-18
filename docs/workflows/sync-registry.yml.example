@@ -29,7 +29,7 @@ jobs:
           if [ -n "${{ github.event.inputs.ref }}" ]; then
             REF_ARG="--ref ${{ github.event.inputs.ref }}"
           fi
-          bun dist/f7kit.js sync --from-source --fw core --update-catalog ${REF_ARG} --json > sync-result.json
+          bun dist/f7kit.js sync --from-source --fw all --update-catalog ${REF_ARG} --json > sync-result.json
           cat sync-result.json
           F7_VER=$(jq -r '.f7_version' sync-result.json)
           echo "F7_VER=${F7_VER}" >> "$GITHUB_ENV"

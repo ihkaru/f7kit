@@ -43,7 +43,8 @@ Run `f7kit doctor --json` to check `website_version_skew`, `project_version_skew
 | `leaked_mixins` / Pug compile error | New mixin or local helper in `framework7-website` | `src/parsers/pug.ts` / `src/parsers/menu.ts` |
 | `apis_total` below floor | `.d.ts` namespace or interface structure changed | `src/parsers/dts.ts` |
 | `css_var_files_missing` | New `*-vars.less` syntax or prefix | `src/parsers/less-vars.ts` |
-| Major release DOM/class changes (e.g. v10) | Component markup or lifecycle hooks changed | `src/adapters/core/templates.ts` & `src/adapters/core/audit.ts` |
+| `wrappers_missing` / Svelte `unlinked_components` | New `src/svelte/components/*` file or Svelte doc slug | `src/adapters/svelte/crosswalk.ts` & `src/parsers/svelte-wrapper.ts` |
+| Major release DOM/class changes (e.g. v10) | Component markup or lifecycle hooks changed | `src/adapters/*/templates.ts` & `src/adapters/*/audit.ts` |
 
 ## 4. Activating GitHub Actions Workflows
 

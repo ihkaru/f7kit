@@ -28,9 +28,9 @@ export const GLOBAL_FLAGS: FlagSchema[] = [
   {
     name: 'fw',
     type: 'string',
-    enum: ['core', 'js', 'vanilla', 'svelte', 'vue', 'react'],
+    enum: ['core', 'js', 'vanilla', 'svelte', 'vue', 'react', 'all'],
     default: 'core',
-    description: 'Target Framework7 adapter (core/js/vanilla supported in v0.1)',
+    description: 'Target Framework7 adapter (core/js/vanilla and svelte supported; all for sync/update)',
   },
   { name: 'ver', type: 'string', description: 'Registry version tag (default: current synced version)' },
   { name: 'fields', type: 'string', description: 'Comma-separated dot-path field projection for JSON data' },
@@ -143,7 +143,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
       {
         name: 'target',
         required: false,
-        description: 'components | modules | demos | docs | categories | icons | routes | generators',
+        description: 'components | wrappers | modules | demos | docs | categories | icons | routes | generators',
       },
     ],
     flags: [

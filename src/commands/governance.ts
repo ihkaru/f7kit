@@ -172,7 +172,8 @@ function collectRegistryKeys(regDir: string, fw: GlobalFlags['fw']): Record<stri
       (r) => `${r.component_slug}:${r.theme}:${r.name}`,
     );
     const icons = (db.db.query('SELECT name FROM icons').all() as { name: string }[]).map((r) => r.name);
-    return { components, modules, docs, demos, apis, css_vars, icons };
+    const wrappers = (db.db.query('SELECT name FROM wrappers WHERE fw = ?').all(fw) as { name: string }[]).map((r) => r.name);
+    return { components, wrappers, modules, docs, demos, apis, css_vars, icons };
   } finally {
     db.close();
   }
@@ -213,7 +214,7 @@ export async function handleDiff(
   const fromKeys = collectRegistryKeys(fromDir, flags.fw);
   const toKeys = collectRegistryKeys(toDir, flags.fw);
 
-  const categories = ['components', 'modules', 'docs', 'demos', 'apis', 'css_vars', 'icons'] as const;
+  const categories = ['components', 'wrappers', 'modules', 'docs', 'demos', 'apis', 'css_vars', 'icons'] as const;
   const details: Record<string, { added: string[]; removed: string[] }> = {};
   const summary: Record<string, { added: number; removed: number }> = {};
   let hasChanges = false;
@@ -227,6 +228,7 @@ export async function handleDiff(
 
   const hasBreakingRemovals =
     summary.components.removed > 0 ||
+    summary.wrappers.removed > 0 ||
     summary.modules.removed > 0 ||
     summary.apis.removed > 0 ||
     summary.css_vars.removed > 0;
